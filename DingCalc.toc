@@ -8,4 +8,5 @@
 ## SavedVariables: DingCalcDB
 ## SavedVariablesPerCharacter: DingCalcCharDB
 
+QuestXPData.lua
 DingCalc.lua

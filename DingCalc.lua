@@ -50,9 +50,10 @@ end
 local DUNGEON_KILL_MULT = 0.6
 local KILL_MULT = { normal = 1, elite = 2, dungeon = 2 * DUNGEON_KILL_MULT }
 
--- Quest XP penalty once you are 6+ levels above the quest.
+-- Quest XP penalty once you are 6+ levels above the quest. On Forever it
+-- stops at 50% (100/80/60/50%), unlike Classic Era, which goes down to 10%.
 -- Turn-ins with a penalty below this are not learned from: working back to
--- full XP from x0.4 or less multiplies the reward's rounding error 2.5-10x.
+-- full XP from x0.5 doubles the reward's rounding error.
 local MIN_LEARN_MULT = 0.6
 
 local function QuestMult(p, q)
@@ -60,9 +61,7 @@ local function QuestMult(p, q)
     if d <= 5 then return 1
     elseif d == 6 then return 0.8
     elseif d == 7 then return 0.6
-    elseif d == 8 then return 0.4
-    elseif d == 9 then return 0.2
-    else return 0.1 end
+    else return 0.5 end
 end
 
 -- Quests are averaged separately by type: normal, elite (group) and dungeon
@@ -70,12 +69,10 @@ end
 local QUEST_TYPES = { "normal", "elite", "dungeon" }
 local TYPE_LABEL = { normal = "Normal", elite = "Elite", dungeon = "Dungeon" }
 
--- Typical normal quest XP by quest level (Wowhead Forever calculator).
--- Other levels and types are learned from your own turn-ins, or estimated ("~").
-local SEED_QUEST_XP = {
-    [5] = 450, [6] = 540, [7] = 630, [8] = 700, [9] = 780,
-    [10] = 840, [11] = 880, [12] = 910, [13] = 910, [14] = 980,
-}
+-- Typical full quest XP per type and quest level, from QuestieDB's Forever
+-- data (QuestXPData.lua, built by tools/make_quest_xp.py): { median, mean, n }.
+-- Levels it lacks use your own turn-ins, or are scaled from a nearby level ("~").
+local QUEST_DATA = DingCalcQuestXP or {}
 
 local function MobBase(l) return l * 5 + 45 end
 
@@ -104,16 +101,15 @@ local function HistMedian(hist, n)
 end
 
 local function KnownQuestXP(t, q)
+    local d = QUEST_DATA[t] and QUEST_DATA[t][q]
+    if d then return d[1] end
     local l = DB and DB.quest and DB.quest[t] and DB.quest[t][q]
-    local seed = t == "normal" and SEED_QUEST_XP[q]
-    if l and l.n >= 3 then return HistMedian(l.hist, l.n) end
-    if seed then return seed end
     if l and l.n > 0 then return HistMedian(l.hist, l.n) end
     return nil
 end
 
 -- Returns typical full XP for a quest of type t and level q, and whether it
--- is an estimate. Returns nil for elite/dungeon until one has been turned in.
+-- is an estimate (scaled from another level).
 local function TypicalQuestXP(t, q)
     local xp = KnownQuestXP(t, q)
     if xp then return xp, false end
@@ -154,14 +150,10 @@ end
 
 -- Difficulty bands shown in the window, by mob or quest level. Red is left
 -- out (rarely fought or quested); gray is left out (no kill XP).
--- questPct: in the quests table, green and orange are not computed from
--- their own quest levels (too little data, often wrong) but from the yellow
--- value plus or minus this share.
-local YELLOW_BAND = 2
 local BANDS = {
-    { name = "Green",  color = "40c040", lo = function(p) return GrayLevel(p) + 1 end, hi = function(p) return p - 3 end, questPct = -0.15 },
+    { name = "Green",  color = "40c040", lo = function(p) return GrayLevel(p) + 1 end, hi = function(p) return p - 3 end },
     { name = "Yellow", color = "ffff00", lo = function(p) return p - 2 end,            hi = function(p) return p + 2 end },
-    { name = "Orange", color = "ff8040", lo = function(p) return p + 3 end,            hi = function(p) return p + 4 end, questPct = 0.15 },
+    { name = "Orange", color = "ff8040", lo = function(p) return p + 3 end,            hi = function(p) return p + 4 end },
 }
 
 local function DiffColor(p, l)
@@ -588,28 +580,26 @@ function f:Refresh()
         row[3]:SetText(xp and Fmt(KillsNeeded(xp, remain, rested)) or "-")
     end
 
-    -- Yellow: median over its quest levels. Green and orange: yellow
-    -- minus or plus the band's questPct.
     local qm = Mult(false)
-    local yband = BANDS[YELLOW_BAND]
-    local xps, yEst = {}, false
-    for q = max(1, yband.lo(p)), yband.hi(p) do
-        local base, est = TypicalQuestXP(qt, q)
-        if base then
-            local xp = floor(base * QuestMult(p, q) * qm)
-            if xp > 0 then
-                xps[#xps + 1] = xp
-                yEst = yEst or est
+    local anyData = false
+    for r, band in ipairs(BANDS) do
+        local lo, hi = max(1, band.lo(p)), band.hi(p)
+        local row = quests.rows[r]
+        local xps, anyEst = {}, false
+        for q = lo, hi do
+            local base, est = TypicalQuestXP(qt, q)
+            if base then
+                local xp = floor(base * QuestMult(p, q) * qm)
+                if xp > 0 then
+                    xps[#xps + 1] = xp
+                    anyEst = anyEst or est
+                end
             end
         end
-    end
-    local yxp = Median(xps)
-    local anyData = yxp ~= nil
-    for r, band in ipairs(BANDS) do
-        local row = quests.rows[r]
-        local xp = yxp and floor(yxp * (1 + (band.questPct or 0)))
-        if xp and xp > 0 then
-            row[2]:SetText((yEst and "~" or "") .. Fmt(xp))
+        local xp = Median(xps)
+        if xp then
+            anyData = true
+            row[2]:SetText((anyEst and "~" or "") .. Fmt(xp))
             row[3]:SetText(Fmt(ceil(remain / xp)))
         else
             row[2]:SetText("-")
@@ -619,12 +609,12 @@ function f:Refresh()
 
     local total, count = QuestLogXP()
     if not anyData then
-        logLine:SetFormattedText("|cff808080No %s quest turned in yet: no data|r", TYPE_LABEL[qt]:lower())
+        logLine:SetFormattedText("|cff808080No %s quest data|r", TYPE_LABEL[qt]:lower())
     elseif total then
         logLine:SetFormattedText("Quest log: %d quests worth %s XP (%.0f%% of what you need)",
             count, Fmt(total), remain > 0 and total / remain * 100 or 0)
     else
-        logLine:SetText("|cff808080~ = estimate until you turn in quests of that level|r")
+        logLine:SetText("|cff808080~ = scaled from a nearby quest level (no data at that level)|r")
     end
 
     self:RefreshTarget()
@@ -946,7 +936,10 @@ SlashCmdList.DINGCALC = function(msg)
     elseif msg == "stats" then
         -- Learned quest XP for the type shown in the window, per quest level.
         local t = DB.questType or "normal"
-        print(string.format("|cff9966ffDingCalc|r: learned %s quest XP (full XP, before penalties):", TYPE_LABEL[t]:lower()))
+        print(string.format("|cff9966ffDingCalc|r: %s quest XP (full XP, before penalties)", TYPE_LABEL[t]:lower()))
+        print(string.format("  Built in: %s quests from %s (%s), used first.",
+            tostring(QUEST_DATA.quests or 0), tostring(QUEST_DATA.source or "no data"), tostring(QUEST_DATA.date or "?")))
+        print("  Your turn-ins, used for levels the built-in data lacks:")
         local levels = {}
         for q in pairs(DB.quest[t]) do levels[#levels + 1] = q end
         table.sort(levels)
