@@ -16,7 +16,8 @@ A **WoW Forever** addon that tells you how many **kills** and **quests** you nee
 - **Tooltip**: a "Kills to ding: N" line when you hover an enemy mob (with the dungeon XP penalty when you are inside a dungeon).
 - **Rested XP** is counted: kills give double XP until the pool runs out.
 - **Well-Rested (+3%)** and **Well Fed (+5% kills)** checkboxes, saved per character.
-- **Learns from your journey**: every quest you turn in is recorded, and its XP feeds the averages. The data is shared by all characters on your account, so each alt starts with what your other characters learned. Levels with no data yet show an estimate, marked `~`.
+- **Built-in quest XP for every level**: typical quest XP per quest level and type, computed from the Forever quest data of [QuestieDB](https://github.com/Questie/QuestieDB). It is refreshed with each DingCalc release, so it doesn't depend on what you have played.
+- **Learns from your journey**: every quest you turn in is recorded, and fills in the levels the built-in data lacks. The data is shared by all characters on your account.
 - Mob levels are colored by difficulty (red, orange, yellow, green, gray).
 
 ## Install
@@ -33,7 +34,7 @@ A **WoW Forever** addon that tells you how many **kills** and **quests** you nee
 | `/ding tooltip` | Turn the tooltip line on or off |
 | `/ding reset` | Move the window back to the center of the screen |
 | `/ding quests` | List the quests in your log and the type (normal / elite / dungeon) DingCalc detects for each |
-| `/ding stats` | For the quest type shown in the window, list each quest level you have data for: turn-ins, median, average and range |
+| `/ding stats` | For the quest type shown in the window: where the built-in data comes from, then each quest level you have turned in quests for: turn-ins, median, average and range |
 | `/ding bar` | Show or hide the XP bar |
 | `/ding bar top` / `/ding bar bottom` | Dock the XP bar at the top or bottom of the screen (right-click on the bar does the same) |
 | `/ding rate` | XP per hour of this character level by level, then of every character on the account |
@@ -62,10 +63,22 @@ What is saved where:
 It uses the Classic XP rules, the same as Wowhead's Forever calculator:
 
 - **Mob XP**: `level × 5 + 45` for a same-level mob, +5% per level above you (capped at +4), reduced for lower mobs, and 0 for gray mobs. Elites give double XP.
-- **Quest XP**: 80% / 60% / 40% / 20% / 10% of full XP once you are 6 / 7 / 8 / 9 / 10+ levels above the quest.
-- **Quest XP per level**: built from the XP of every quest you turn in during your journey, by quest type and level, and shared by all characters on your account. The value shown is the **median** (P50) of your turn-ins, not the average: quest XP comes in a few fixed amounts and most quests give the normal one, so the median ignores the small quest-chain steps (talk to X, deliver a letter) that give only a few hundred XP, as long as they are fewer than half. Until a level has 3 turn-ins, normal quests of levels 5–14 use Wowhead's values. Levels with no data are scaled from the nearest known level (`~`).
-- **Quest types**: each quest's type comes from its quest tag (Elite, Dungeon; Raid counts as Dungeon). If the client gives no tag but the quest has a suggested group size, it counts as Elite. Elite and Dungeon have no built-in values, so their table stays empty (`-`) until you turn in one of that type; after that, other levels are scaled from it (`~`).
-- **Learning**: each turn-in is converted back to full XP (undoing the level penalty and Well-Rested) before it is averaged, so turn-ins at any level count the same. Turn-ins made 8+ levels above the quest (40% XP or less) are ignored, because rounding makes them inaccurate.
+- **Quest XP**: 80% / 60% / 50% of full XP once you are 6 / 7 / 8+ levels above the quest. On Forever the penalty stops at 50% (Classic Era goes down to 10%).
+- **Quest XP per level**: built into the addon (`QuestXPData.lua`), from QuestieDB's Forever data: the level and full XP of each quest, mostly recorded from real turn-ins by Questie users on Forever. For each quest type and level, the value is the **median** (P50) full XP of those quests. Repeatable and event quests are left out, and so are small quest-chain steps (talk to X, deliver a letter: 25% of the level's full XP or less), which would drag the value far below what a quest gives. Levels with no built-in data use your own turn-ins, or are scaled from the nearest level with data (`~`).
+- **Quest types** in the built-in data: **Dungeon** if the quest's zone is a dungeon or raid; otherwise **Elite** if it gives more than a normal full quest of its level (the 125% and 150% tiers of Blizzard's QuestXP table, which elite group quests use); otherwise **Normal**.
+- **Quest types** of your own quests: from the quest tag (Elite, Dungeon; Raid counts as Dungeon). If the client gives no tag but the quest has a suggested group size, it counts as Elite.
+- **Learning**: each turn-in is converted back to full XP (undoing the level penalty and Well-Rested) before it is kept, so turn-ins at any level count the same. Turn-ins made 8+ levels above the quest (50% XP) are ignored, because rounding makes them inaccurate.
+
+## Updating the quest data
+
+`tools/make_quest_xp.py` downloads QuestieDB's Forever data and rewrites `QuestXPData.lua`. It needs Python 3 and git, nothing else:
+
+```sh
+python3 tools/make_quest_xp.py            # latest QuestieDB
+python3 tools/make_quest_xp.py --ref SHA  # a given QuestieDB commit
+```
+
+Run it before a release and commit the new `QuestXPData.lua`; the file records which QuestieDB commit it was built from. Only the statistics (median, mean and number of quests per level and type) are written, not QuestieDB's data itself.
 
 ## Releases
 
@@ -101,3 +114,5 @@ In the game's AddOns list, the `.toc` uses a game icon (`## IconTexture: Interfa
 ## License
 
 [MIT](LICENSE)
+
+The built-in quest XP statistics are computed from [QuestieDB](https://github.com/Questie/QuestieDB)'s Forever data, by the Questie team. Thanks to them and to every Questie user whose turn-ins feed it.
