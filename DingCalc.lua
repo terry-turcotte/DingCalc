@@ -154,10 +154,14 @@ end
 
 -- Difficulty bands shown in the window, by mob or quest level. Red is left
 -- out (rarely fought or quested); gray is left out (no kill XP).
+-- questPct: in the quests table, green and orange are not computed from
+-- their own quest levels (too little data, often wrong) but from the yellow
+-- value plus or minus this share.
+local YELLOW_BAND = 2
 local BANDS = {
-    { name = "Green",  color = "40c040", lo = function(p) return GrayLevel(p) + 1 end, hi = function(p) return p - 3 end },
+    { name = "Green",  color = "40c040", lo = function(p) return GrayLevel(p) + 1 end, hi = function(p) return p - 3 end, questPct = -0.15 },
     { name = "Yellow", color = "ffff00", lo = function(p) return p - 2 end,            hi = function(p) return p + 2 end },
-    { name = "Orange", color = "ff8040", lo = function(p) return p + 3 end,            hi = function(p) return p + 4 end },
+    { name = "Orange", color = "ff8040", lo = function(p) return p + 3 end,            hi = function(p) return p + 4 end, questPct = 0.15 },
 }
 
 local function DiffColor(p, l)
@@ -584,26 +588,28 @@ function f:Refresh()
         row[3]:SetText(xp and Fmt(KillsNeeded(xp, remain, rested)) or "-")
     end
 
+    -- Yellow: median over its quest levels. Green and orange: yellow
+    -- minus or plus the band's questPct.
     local qm = Mult(false)
-    local anyData = false
-    for r, band in ipairs(BANDS) do
-        local lo, hi = max(1, band.lo(p)), band.hi(p)
-        local row = quests.rows[r]
-        local xps, anyEst = {}, false
-        for q = lo, hi do
-            local base, est = TypicalQuestXP(qt, q)
-            if base then
-                local xp = floor(base * QuestMult(p, q) * qm)
-                if xp > 0 then
-                    xps[#xps + 1] = xp
-                    anyEst = anyEst or est
-                end
+    local yband = BANDS[YELLOW_BAND]
+    local xps, yEst = {}, false
+    for q = max(1, yband.lo(p)), yband.hi(p) do
+        local base, est = TypicalQuestXP(qt, q)
+        if base then
+            local xp = floor(base * QuestMult(p, q) * qm)
+            if xp > 0 then
+                xps[#xps + 1] = xp
+                yEst = yEst or est
             end
         end
-        local xp = Median(xps)
-        if xp then
-            anyData = true
-            row[2]:SetText((anyEst and "~" or "") .. Fmt(xp))
+    end
+    local yxp = Median(xps)
+    local anyData = yxp ~= nil
+    for r, band in ipairs(BANDS) do
+        local row = quests.rows[r]
+        local xp = yxp and floor(yxp * (1 + (band.questPct or 0)))
+        if xp and xp > 0 then
+            row[2]:SetText((yEst and "~" or "") .. Fmt(xp))
             row[3]:SetText(Fmt(ceil(remain / xp)))
         else
             row[2]:SetText("-")

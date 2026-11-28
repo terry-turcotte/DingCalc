@@ -9,7 +9,7 @@ A **WoW Forever** addon that tells you how many **kills** and **quests** you nee
 - **Window** (`/ding`): your XP to next level, with an XP bar and rested XP. It shows:
   - a **Normal / Elite / Dungeon** button (top right) that switches both tables at once;
   - a **kills table** with one row per difficulty color, shown as a dot: **green**, **yellow** and **orange** (red mobs are left out). Each row shows the median (P50) XP per kill over the mob levels in that color, and the kills needed at that XP. Elite mobs give 2x XP. Dungeon mobs give 60% of their Classic Era XP (WoW Forever hotfix of November 8), so 1.2x, or 40% less than a world elite;
-  - a **quests table**, by the same colors: the median XP per quest over the quest levels in that color (with the penalty once you are 6+ levels above the quest), and how many quests you need;
+  - a **quests table**, by the same colors: yellow is the median XP per quest over the yellow quest levels; green is that value minus 15% and orange plus 15%. Each row also shows how many quests you need;
   - your **quest log**: total XP of the quests in your log, and the share of what you need;
   - your **target**: kills to ding on the mob you are targeting.
 - **XP bar**: a full-width strip docked at the bottom of the screen (like Titan Panel) with your level, XP, live **XP per hour** for this **session**, the **last hour**, **this level** and this **character**, and the **time to ding** at your current pace. Hover it for the XP and time played behind each rate; left-click opens the window, right-click moves it to the top or bottom of the screen.
